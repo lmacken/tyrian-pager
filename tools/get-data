@@ -16,9 +16,10 @@ cd "$TO"
 if [ -f tyrian1.lvl ] && [ -f music.mus ]; then echo "$PWD has the game's data already"; exit 0; fi
 trap 'rm -f tyrian21.zip.part' EXIT
 curl -fsSL --connect-timeout 15 -o tyrian21.zip.part "$FROM" || { echo "get-data: could not get $FROM" >&2; exit 1; }
-echo "$ZIP  tyrian21.zip.part" | sha256sum -c --quiet >/dev/null 2>&1 || { echo "get-data: not the original release: $FROM" >&2; exit 1; }
-python3 -I - <<'P'
-import re, zipfile
+python3 -I - "$ZIP" <<'P'
+import hashlib, re, sys, zipfile
+if hashlib.sha256(open("tyrian21.zip.part", "rb").read()).hexdigest() != sys.argv[1]:
+    sys.exit("get-data: what came is not the original release")
 want = re.compile(r"(.*\.(dat|shp|lvl|snd|pic|hdt|cdt|anm|mus)|demo\.[1-5]|tshp2\.pcx|license\.doc)$")
 with zipfile.ZipFile("tyrian21.zip.part") as z:
     for i in z.infolist():

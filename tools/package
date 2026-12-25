@@ -2,7 +2,7 @@
 # package - build the game for the Pager: build/package/tyrian, the folder to put
 # into /root/payloads/user/games there, and the same as a zip,
 # build/tyrian-pager.zip. The game's data is put into the folder, not the zip,
-# if tools/get-data has got it.
+# if tools/get-data has got it. The zip has that script in it instead.
 #
 # The compiler is the OpenWrt SDK for the Pager's firmware: the one in
 # PAGER_SDK or build/openwrt-sdk, or else OpenWrt's own container of it, which
@@ -36,14 +36,14 @@ TO=${PACKAGE_TO:-$R/build}      # (the tests have it made elsewhere)
 D=$TO/package/tyrian
 mkdir -p "$D"
 "${CROSS}strip" -o "$D/tyrian" "$R/engine/build/pager/tyrian"
-cp "$R/payloads/user/games/tyrian/payload.sh" "$R/engine/COPYING" "$R/engine/pager/MUSL.TXT" "$D/"
+cp "$R/payloads/user/games/tyrian/payload.sh" "$R/tools/get-data" "$R/engine/COPYING" "$R/engine/pager/MUSL.TXT" "$D/"
 { cat "$R/NOTICE.txt"; echo; echo "Built from commit $AT"; } > "$D/NOTICE.txt"
-chmod +x "$D/tyrian" "$D/payload.sh"
+chmod +x "$D/tyrian" "$D/payload.sh" "$D/get-data"
 python3 - "$TO/package" "$TO/tyrian-pager.zip" <<'P'
 import sys, zipfile
 root, out = sys.argv[1:]
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-    for n in ("payload.sh", "tyrian", "NOTICE.txt", "COPYING", "MUSL.TXT"):
+    for n in ("payload.sh", "tyrian", "get-data", "NOTICE.txt", "COPYING", "MUSL.TXT"):
         z.write(f"{root}/tyrian/{n}", f"tyrian/{n}")
 P
 if [ -f "$R/data/tyrian21/tyrian1.lvl" ]; then

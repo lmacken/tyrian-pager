@@ -16,8 +16,8 @@
 #          watching; it leaves a level after a while, so not every end or boss
 #          is seen, nor every secret level
 # sound    there is music and there are effects, and neither drowns or clips
-# package  tools/package: the program and the licences are in the zip, the
-#          game's data is not
+# package  tools/package: the program, the licences and get-data are in the zip,
+#          the game's data is not
 # device   that very program, in the emulator, with files for its panel and
 #          motor: it draws, and stops when it is told to
 # scripts  shellcheck has nothing to say
@@ -111,9 +111,9 @@ sound() {   # MODE
 }
 package() {
     check package "tools/package makes it" test ! -e "$W/package.failed"
-    check package "the program and the licences are in the zip, and nothing else" python3 -c "
+    check package "the zip has what it should in it, and nothing else" python3 -c "
 import sys, zipfile
-sys.exit(sorted(zipfile.ZipFile('$W/package/tyrian-pager.zip').namelist()) != ['tyrian/' + n for n in ('COPYING', 'MUSL.TXT', 'NOTICE.txt', 'payload.sh', 'tyrian')])"
+sys.exit(sorted(zipfile.ZipFile('$W/package/tyrian-pager.zip').namelist()) != ['tyrian/' + n for n in ('COPYING', 'MUSL.TXT', 'NOTICE.txt', 'get-data', 'payload.sh', 'tyrian')])"
 }
 device() {
     local d=$W/device e

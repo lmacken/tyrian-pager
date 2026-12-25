@@ -20,8 +20,7 @@
 Tyrian (1995) on the Hak5 WiFi Pineapple Pager:
 [OpenTyrian](https://github.com/opentyrian/opentyrian), with a new layer underneath that
 speaks to the Pager's screen, buttons, buzzer and motor. The game has been **freeware**
-since 2004, so there is nothing to buy: two commands, one copy over USB, and you are
-flying.
+since 2004, so there is nothing to buy: download it, copy it over USB, and fly.
 
 ## 💥 What you get
 
@@ -49,19 +48,16 @@ and some of its ships had guns, armor and money that you will have to earn.
 
 ## 🚀 Get playing
 
-**You need** Linux (or Windows with WSL), `git`, `curl`, `python3`, and
-[Podman](https://podman.io) or Docker. On the Pager, firmware 2.1.0 or later.
+**You need** a computer with `curl`, `unzip` and `python3` (Linux, a Mac, or Windows with
+WSL), and on the Pager firmware 2.1.0 or later.
 
-### 1️⃣ Build it 🔨
+### 1️⃣ Get it 📥
 
 ```bash
-git clone https://github.com/lmacken/tyrian-pager
-cd tyrian-pager
-tools/get-data      # the game's data, freeware, into data/
-tools/package       # the program and the data, into build/package/tyrian/
+curl -LO https://github.com/lmacken/tyrian-pager/releases/latest/download/tyrian-pager.zip
+unzip -o tyrian-pager.zip
+tyrian/get-data tyrian/data      # the game's data, freeware, from the web
 ```
-
-☕ The first time, this downloads OpenWrt's compiler: 700 MB.
 
 ### 2️⃣ Copy it to the Pager 🔌
 
@@ -69,14 +65,28 @@ Connect the Pager by USB, then:
 
 ```bash
 ssh root@172.16.52.1 mkdir -p /root/payloads/user/games
-scp -O -r build/package/tyrian root@172.16.52.1:/root/payloads/user/games/
+scp -O -r tyrian root@172.16.52.1:/root/payloads/user/games/
 ```
 
-The same two lines update it later. Your saved games stay.
+The same again updates it later. Your saved games stay.
 
 ### 3️⃣ Fly 🕹️
 
 On the Pager: **Payloads → Games → Tyrian**, and press any button.
+
+### 🔨 Or build it yourself
+
+With `git` and [Podman](https://podman.io) or Docker on Linux (or WSL) as well:
+
+```bash
+git clone https://github.com/lmacken/tyrian-pager
+cd tyrian-pager
+tools/get-data      # the game's data, into data/
+tools/package       # the program and the data, into build/package/tyrian/
+```
+
+☕ The first time, this downloads OpenWrt's compiler: 700 MB. Then copy
+`build/package/tyrian` to the Pager as above.
 
 ## 🎮 Buttons
 

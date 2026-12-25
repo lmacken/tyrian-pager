@@ -39,7 +39,7 @@ behaviour sanitizers, and for the Pager's processor, which runs in qemu.
 | `menus` | buttons lead through the title, the shop, saving, loading, a flight and its menu; the motor taps for the shield and buzzes for the armor. With the sanitizers |
 | `levels` | a pilot that cannot die flies through the four episodes, in three runs. It leaves a level after a while, so most bosses and ends of levels are not seen. With the sanitizers |
 | `sound` | in each of the four music modes there is music (or none, with it off) and there are effects, and the limiter at the end has little to do |
-| `package` | the zip that `tools/package` makes has the program and the licences in it and nothing else, above all not the game's data |
+| `package` | the zip that `tools/package` makes has the program, the licences and `get-data` in it and nothing else, above all not the game's data |
 | `device` | that very program, in the emulator, with files for its panel and motor: it draws, and stops when it is told to |
 | `scripts`, `docs` | shellcheck on the shell scripts; what the two READMEs link to is there |
 

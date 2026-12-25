@@ -1,0 +1,165 @@
+#!/bin/bash
+# run - the tests: the whole game, without a Pager, in about a minute
+#
+#   tests/run            all of them
+#   tests/run NAME..     only those: demos menus levels sound package device
+#                        scripts docs
+#   tests/run --here ..  with this machine's own gcc, make, python3, shellcheck
+#                        and qemu-mipsel, not in the container of tests/setup
+#
+# demos    the game's own five demos end where they always did, picture for
+#          picture, in the program for the Pager (in an emulator) as in the one
+#          for this machine
+# menus    buttons lead through the title, the shop, saving, loading, a flight
+#          and its menu
+# levels   an invincible pilot goes through the four episodes, the memory checks
+#          watching; it leaves a level after a while, so not every end or boss
+#          is seen, nor every secret level
+# sound    there is music and there are effects, and neither drowns or clips
+# package  tools/package: the program and the licences are in the zip, the
+#          game's data is not
+# device   that very program, in the emulator, with files for its panel and
+#          motor: it draws, and stops when it is told to
+# scripts  shellcheck has nothing to say
+# docs     what README.md links to is there
+#
+# It needs the game's data (tools/get-data) and what tests/setup gets: the
+# compiler for the Pager, or another OpenWrt SDK in PAGER_SDK, and a container.
+#
+# Exit status: 0 all is well; 1 something is not; 2 the tests could not run,
+# which is not a pass.
+#
+# Copyright (C) 2026 Luke Macken. GNU General Public License, version 2 or later.
+R=$(cd "$(dirname "$0")/.." && pwd)
+W=${TEST_DIR:-$R/build/tests}
+DATA=${TYRIAN_DATA:-$R/data/tyrian21}
+SDK=${PAGER_SDK:-$R/build/openwrt-sdk}
+
+if [ "$1" = --here ]; then shift
+elif [ -z "$TYRIAN_TESTS_BOX" ]; then
+    BOX=$(command -v podman || command -v docker) || { echo "tests: it needs podman or docker (or --here)" >&2; exit 2; }
+    IMAGE=tyrian-test:$(sha256sum "$R/tests/emu/Containerfile" | cut -c1-12)
+    "$BOX" image inspect "$IMAGE" >/dev/null 2>&1 || { echo "tests: no container for them yet (tests/setup)" >&2; exit 2; }
+    AS=()   # (podman's root is whoever started it)
+    [[ $BOX == *podman ]] || AS=(--user "$(id -u):$(id -g)")
+    for v in PAGER_SDK TYRIAN_DATA; do
+        [ -z "${!v}" ] || { p=$(realpath "${!v}"); AS+=(-e "$v=$p" -v "$p:$p:ro"); }
+    done
+    exec "$BOX" run --rm --init --ulimit core=0 --security-opt label=disable "${AS[@]}" \
+        -e TYRIAN_TESTS_BOX=1 -e NEW_GOLDEN -e JOBS -v "$R:$R" -w "$R" "$IMAGE" "$R/tests/run" "$@"
+fi
+CROSS=$(echo "$SDK"/staging_dir/toolchain-mipsel_24kc_*/bin)/mipsel-openwrt-linux-musl-
+QEMU=${QEMU_MIPSEL:-$(command -v qemu-mipsel)}
+: "${JOBS:=$(nproc)}"; [ "$JOBS" -le 10 ] || JOBS=10
+[ -f "$DATA/tyrian1.lvl" ] || { echo "tests: no game data in $DATA (tools/get-data)" >&2; exit 2; }
+[ -x "${CROSS}gcc" ] || { echo "tests: no compiler for the Pager in $SDK (tests/setup)" >&2; exit 2; }
+[ -n "$QEMU" ] || { echo "tests: no qemu-mipsel" >&2; exit 2; }
+ALL="demos menus levels sound package device scripts docs"
+WANT=${*:-$ALL}
+want() { [[ " $WANT " == *" $1 "* ]]; }
+mkdir -p "$W"; rm -f "${W:?}"/*.result "${W:?}"/package.failed
+
+build() { make -s -j"$JOBS" -C "$R/engine" -f Makefile.pager "$@" > "$W/build-$1.log" 2>&1 || { echo "tests: it does not build: $W/build-$1.log" >&2; exit 2; }; }
+export STAGING_DIR="$SDK/staging_dir"
+build HOST=1 & build SANITIZE=address,undefined HOST=1 & build HEADLESS=1 CROSS="$CROSS" &
+PACKAGE_TO="$W/package" PAGER_SDK="$SDK" "$R/tools/package" > "$W/build-package.log" 2>&1 || touch "$W/package.failed" &
+for j in $(jobs -p); do wait "$j" || exit 2; done
+
+# game DIR PROGRAM ARGS.. - run it in a directory of its own, the output in log
+game() {
+    local d=$W/$1 p=$R/engine/build/$2; shift 2
+    mkdir -p "$d"; rm -f "${d:?}"/*.cfg "$d"/tyrian.sav "$d"/*.ppm "$d"/log; ln -sfn "$DATA" "$d/data"
+    ( cd "$d" && TYRIAN_HOME=$d UBSAN_OPTIONS=halt_on_error=1 timeout "${LIMIT:-300}" ${EMU:-} "$p" --no-xmas "$@" > log 2>&1; echo "exit $?" >> log )
+}
+# check NAME WHAT COMMAND.. - and note how it went
+check() { local n=$1 w=$2; shift 2; if "$@" > /dev/null 2>&1; then echo "ok    $n: $w"; else echo "FAIL  $n: $w"; fi >> "$W/$n.result"; }
+clean() { grep -q "^exit 0" "$1/log" && ! grep -aqE "AddressSanitizer|runtime error" "$1/log"; }
+
+demo() {    # NUMBER
+    local n=$1
+    game demo$n-host host/tyrian --demo $n --seconds 200 --hash 100
+    check demo$n "ends as it always did" bash -c "grep -a '^hash\|^end' '$W/demo$n-host/log' | sha256sum | cut -c1-16 | grep -qxF -f - <(sed -n 's/^demo$n //p' '$R/tests/golden')"
+    [ -n "$NEW_GOLDEN" ] && echo "demo$n $(grep -a '^hash\|^end' "$W/demo$n-host/log" | sha256sum | cut -c1-16)" > "$W/demo$n.golden"
+    EMU="$QEMU -cpu 24KEc" game demo$n-mips headless/tyrian --demo $n --seconds 45 --hash 100
+    # the emulator plays only the beginning: that much has to be the same
+    check demo$n "is the same in the program for the Pager" bash -c "
+        m=\$(grep -a '^hash' '$W/demo$n-mips/log'); k=\$(echo \"\$m\" | wc -l)
+        [ \$k -ge 8 ] && [ \"\$m\" = \"\$(grep -a '^hash' '$W/demo$n-host/log' | head -n \$k)\" ]"
+}
+START="green green green green green green -20"
+menus() {
+    local d=$W/menus
+    game menus asan/tyrian --frames 6000 --vibrate --type "$START down down green down green down green red red -12 .shop down green down green green right up up green -12 .saved red red down green green -80 .flight +red:60 +left:15 -30 .left +power:25 -40 .menu red -20 +power:25 -40 up green -100"
+    check menus "no memory errors" clean "$d"
+    check menus "it types all of it" grep -aq "^typed" "$d/log"
+    check menus "saves a game" bash -c "grep -aq 'Game 1C' '$d/tyrian.sav' || [ -s '$d/tyrian.sav' ]"
+    for i in shop saved flight left menu; do check menus "gets to: $i" test -s "$d/$i.ppm"; done
+    check menus "the motor taps for the shield and buzzes for the armor" bash -c "grep -aqE '^vibrate [0-9]+ 90$' '$d/log' && grep -aqE '^vibrate [0-9]+ (1[6-9]|[23])[0-9]+$' '$d/log'"
+    check menus "flies the first level" bash -c "grep -a '^typed' '$d/log' | grep -q 'ep 1'"
+}
+level() {   # SEED SKIP
+    game levels-$1 asan/tyrian --constant --loot --god 1 --pilot $1 --skip $2 --frames 45000 --hash 200 --type "$START"
+    check levels-$1 "no memory errors" clean "$W/levels-$1"
+    check levels-$1 "sees enough levels" bash -c "[ \$(grep -a '^hash' '$W/levels-$1/log' | grep -o \"'.*'\" | sort -u | wc -l) -ge $3 ]"
+}
+sound() {   # MODE
+    local d=$W/sound-$1
+    game sound-$1 host/tyrian --demo 1 --seconds 40 --music $1 --sndout o.wav
+    check sound-$1 "music and effects, limited less than an eighth of the time" awk -v m=$1 '
+        /^sound/ { for (i = 1; i < NF; i++) v[$i] = $(i + 1) }
+        END { exit !(v["effects"] > 1000 && (m == 3 ? v["music"] == 0 : v["music"] > 3000) && v["limited"] < v["sound"] * 16) }' "$d/log"
+}
+package() {
+    check package "tools/package makes it" test ! -e "$W/package.failed"
+    check package "the program and the licences are in the zip, and nothing else" python3 -c "
+import sys, zipfile
+sys.exit(sorted(zipfile.ZipFile('$W/package/tyrian-pager.zip').namelist()) != ['tyrian/' + n for n in ('COPYING', 'MUSL.TXT', 'NOTICE.txt', 'payload.sh', 'tyrian')])"
+}
+device() {
+    local d=$W/device e
+    mkdir -p "$d"; rm -f "${d:?}"/*
+    ln -s "$DATA" "$d/data"; cp "$W/package/package/tyrian/tyrian" "$d/"; mkfifo "$d/buttons"
+    head -c 213120 /dev/zero > "$d/panel"; echo 0 > "$d/motor"
+    ( cd "$d" && exec "$QEMU" -cpu 24KEc ./tyrian --no-xmas --demo 1 --fb panel --input buttons --pcm /dev/null --vibrator motor --fpslog fps > log 2>&1 ) &
+    e=$!
+    for _ in $(seq 60); do sleep 1; [ "$(wc -l < "$d/fps" 2>/dev/null || echo 0)" -ge 5 ] && break; done
+    cp "$d/panel" "$d/seen"
+    check device "it draws on the panel" bash -c "[ \$(tr -d '\\0' < '$d/seen' | wc -c) -gt 60000 ]"
+    check device "it is running" kill -0 $e
+    kill -TERM $e; wait $e; e=$?
+    check device "it stops when it is told to" test $e = 143
+}
+scripts() {
+    check scripts "shellcheck has nothing to say" shellcheck -S warning "$R/payloads/user/games/tyrian/payload.sh" "$R/tools/get-data" "$R/tools/package" "$R/tests/setup"
+}
+docs() {
+    check docs "what the READMEs link to is there" python3 - "$R" <<'P'
+import re, sys
+from pathlib import Path
+root, bad = Path(sys.argv[1]), 0
+for f in ("README.md", "tests/README.md"):
+    text = (root / f).read_text()
+    for to in re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'src="([^"]+)"', text):
+        to, _, part = to.partition("#")
+        if re.match(r"https?:", to):
+            continue
+        at = (root / f).parent / to if to else root / f
+        bad += not at.exists()
+        if at.exists() and part and at.suffix == ".md":
+            # as GitHub makes them: lower case, no signs, - for each space
+            bad += part not in [re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-")
+                                for h in re.findall(r"^#+ (.*)$", at.read_text(), re.M)]
+sys.exit(bad > 0)
+P
+}
+export -f demo game check clean menus level sound package device scripts docs; export R W DATA QEMU START NEW_GOLDEN
+{
+    want levels && echo "level 2 1200 30" && echo "level 1 2500 15" && echo "level 3 1200 30"
+    want menus && echo menus
+    want demos && printf 'demo %d\n' 1 2 3 4 5
+    want sound && printf 'sound %d\n' 0 1 2 3
+    for i in package device scripts docs; do want $i && echo $i; done
+} | xargs -P "$JOBS" -d '\n' -I{} bash -c '{}'
+[ -z "$NEW_GOLDEN" ] || cat "$W"/demo?.golden > "$R/tests/golden"
+cat "$W"/*.result
+! grep -q "^FAIL" "$W"/*.result

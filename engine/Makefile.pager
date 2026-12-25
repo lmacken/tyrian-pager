@@ -1,0 +1,53 @@
+# Makefile.pager - Tyrian for the Hak5 WiFi Pineapple Pager
+#
+#   make -f Makefile.pager CROSS=mipsel-openwrt-linux-musl-      build/pager/tyrian
+#   make -f Makefile.pager CROSS=... HEADLESS=1                  build/headless/tyrian
+#   make -f Makefile.pager HOST=1                                build/host/tyrian
+#   make -f Makefile.pager HOST=1 SANITIZE=address,undefined     build/asan/tyrian
+#
+# HEADLESS is the game without the hardware, which the tests run in an
+# emulator. HOST is that built for the machine this runs on.
+
+ifdef HOST
+  HEADLESS := 1
+  CC := gcc
+  ARCH :=
+  NAME := $(if $(SANITIZE),asan,host)
+  OPT := -O1 -g $(if $(SANITIZE),-fsanitize=$(SANITIZE) -fsanitize-recover=address -fno-omit-frame-pointer)
+else
+  CC := $(CROSS)gcc
+  ARCH := -march=24kec -mtune=24kec -mbranch-likely
+  NAME := $(if $(HEADLESS),headless,pager)
+  OPT := -O2 -fomit-frame-pointer -flto=auto \
+    -funroll-loops --param max-unroll-times=16 --param max-unrolled-insns=400 \
+    --param max-average-unrolled-insns=160
+endif
+B := build/$(NAME)
+
+# (char is signed on x86, where the game grew up, and not on every machine)
+CFLAGS := $(OPT) $(ARCH) -std=gnu99 -fno-strict-aliasing -fwrapv -fsigned-char \
+  -ffunction-sections -fdata-sections $(EXTRA)
+WARN := -Wall -Wextra -Wno-missing-field-initializers -Wno-format-truncation \
+  -Wno-stringop-truncation -Wno-sign-compare
+CPPFLAGS := -DPAGER -DNDEBUG -DTARGET_UNIX -DOPENTYRIAN_VERSION='"for the Pager"' \
+  -Ipager -Ipager/sdl -Isrc
+LDFLAGS := $(if $(HOST),,-static) -Wl,--gc-sections
+LIBS := -lm -lpthread
+
+SRCS := $(sort $(wildcard src/*.c)) \
+  $(addprefix pager/,pager_sdl.c pager_video.c pager_input.c pager_game.c pager_sound.c \
+    pager_music.c dbopl.c $(if $(HEADLESS),pager_headless.c pager_pilot.c,pager_device.c))
+OBJS := $(SRCS:%.c=$(B)/%.o)
+
+$(B)/tyrian: $(OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LIBS)
+
+$(B)/%.o: %.c Makefile.pager
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -MMD -c -o $@ $<
+
+clean:
+	rm -rf build
+
+.PHONY: clean
+-include $(OBJS:.o=.d)

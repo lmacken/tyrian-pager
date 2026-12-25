@@ -1,0 +1,30 @@
+#!/bin/bash
+# get-data - the data of Tyrian 2.1 into data/tyrian21 (or the directory given),
+# for the tests and for the Pager. The game is freeware since 2004; it is not
+# in this repository. This downloads the release that OpenTyrian's authors
+# point to, makes sure that it is that one, and takes the files out that the
+# game reads. It needs curl and python3.
+#
+# Copyright (C) 2026 Luke Macken. GNU General Public License, version 2 or later.
+set -e
+FROM=https://camanis.net/tyrian/tyrian21.zip
+ZIP=7790d09a2a3addcd33c66ef063d5900eb81cc9c342f4807eb8356364dd1d9277
+TO=${1:-$(cd "$(dirname "$0")/.." && pwd)/data/tyrian21}
+
+mkdir -p "$TO"
+cd "$TO"
+if [ -f tyrian1.lvl ] && [ -f music.mus ]; then echo "$PWD has the game's data already"; exit 0; fi
+trap 'rm -f tyrian21.zip.part' EXIT
+curl -fsSL --connect-timeout 15 -o tyrian21.zip.part "$FROM" || { echo "get-data: could not get $FROM" >&2; exit 1; }
+echo "$ZIP  tyrian21.zip.part" | sha256sum -c --quiet >/dev/null 2>&1 || { echo "get-data: not the original release: $FROM" >&2; exit 1; }
+python3 -I - <<'P'
+import re, zipfile
+want = re.compile(r"(.*\.(dat|shp|lvl|snd|pic|hdt|cdt|anm|mus)|demo\.[1-5]|tshp2\.pcx|license\.doc)$")
+with zipfile.ZipFile("tyrian21.zip.part") as z:
+    for i in z.infolist():
+        n = i.filename.split("/")[-1].lower()
+        if want.match(n):
+            with open(n, "wb") as f:
+                f.write(z.read(i))
+P
+echo "the game's data is in $PWD"

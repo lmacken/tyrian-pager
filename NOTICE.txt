@@ -1,0 +1,26 @@
+Tyrian for the Hak5 WiFi Pineapple Pager
+
+A port made by a fan, for nothing. Tyrian and WiFi Pineapple are trademarks of
+their owners, who have nothing to do with it. There is NO WARRANTY, to the
+extent the law permits: see COPYING.
+
+What is in it, and under which terms:
+
+OpenTyrian (https://github.com/opentyrian/opentyrian)
+  Copyright (C) The OpenTyrian Development Team
+  GNU General Public License, version 2 or later (COPYING)
+The OPL2 sound chip in software, from DOSBox by way of Chocolate Doom
+(engine/pager/dbopl.c)
+  Copyright (C) 2002-2010 The DOSBox Team
+  GNU General Public License, version 2 or later (COPYING)
+The changes for the Pager
+  Copyright (C) 2026 Luke Macken
+  GNU General Public License, version 2 or later (COPYING)
+musl, the C library (in the built program)
+  Copyright (C) 2005-2020 Rich Felker, et al.
+  MIT License, and others for parts of it (MUSL.TXT)
+
+The game's data (the folder data) is not part of it, and not under the GPL:
+  Tyrian was developed by Eclipse Software and published by Epic MegaGames in
+  1995. In 2004 Jason Emery released it as freeware: "Feel free to play it all
+  you want and share it with friends."

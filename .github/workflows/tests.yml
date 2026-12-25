@@ -1,0 +1,91 @@
+# The tests (tests/README.md) on every push to main and every pull request: the
+# game's demos in the program for the Pager, in an emulator of its processor,
+# all four episodes under the sanitizers, the menus, the sound, the package.
+#
+# What a runner fetches, and keeps between runs:
+#   the game's data         freeware (tools/get-data)
+#   the Pager's compiler    400 MB, out of OpenWrt's container (tests/setup)
+#   the tests' container    (tests/emu/Containerfile)
+#
+# The game's data and pictures of it stay on the runner. What is kept of a
+# failed run is what the game printed.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the game's data
+        uses: actions/cache@v6
+        with:
+          path: data/tyrian21
+          key: data-${{ hashFiles('tools/get-data') }}
+
+      - name: The game's data
+        run: tools/get-data
+
+      - name: Cache the compiler
+        uses: actions/cache@v6
+        with:
+          path: build/openwrt-sdk
+          key: compiler-${{ hashFiles('tests/setup') }}
+
+      - name: Cache the container
+        uses: actions/cache@v6
+        with:
+          path: build/tyrian-test.tar
+          key: box-${{ hashFiles('tests/emu/Containerfile') }}
+
+      - name: The compiler and the container
+        run: |
+          [ ! -f build/tyrian-test.tar ] || podman load -q -i build/tyrian-test.tar
+          tests/setup
+          [ -f build/tyrian-test.tar ] ||
+            podman save -q -o build/tyrian-test.tar "$(podman images --format '{{.Repository}}:{{.Tag}}' | grep -m1 tyrian-test:)"
+
+      - name: Tests
+        run: |
+          set -o pipefail
+          tests/run 2>&1 | tee build/tests.log
+
+      - name: Summary
+        if: always()
+        run: |
+          [ -f build/tests.log ] || exit 0
+          {
+            echo '```'
+            grep -v '^ok ' build/tests.log | tail -n 100
+            grep '^ok ' build/tests.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # (only what was printed: the folders have the game's data in them)
+      - name: What the game printed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs
+          path: |
+            build/tests.log
+            build/tests/*.log
+            build/tests/*/log
+          retention-days: 14
+          if-no-files-found: ignore

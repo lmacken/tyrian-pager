@@ -1,0 +1,30 @@
+Where the source in this directory comes from, and at which commit:
+
+src         OpenTyrian's src (https://github.com/opentyrian/opentyrian) at
+            26e40a2012903812f16aae5dd6af2be50b96b5cb
+pager       written for the Pager, but for dbopl.c and dbopl.h: the OPL2 sound
+            chip in software from DOSBox (dbopl.cpp r3635), put into C for
+            Chocolate Doom, as it is in the DOOM port for the Pager. (sdl/SDL.h
+            is no part of SDL: it has the few names of it that the game uses.)
+
+Ten files of src were changed, and say so at their top:
+
+config.c     the Pager's settings (music, vibration); other volumes to start with
+demo.c       a demo can be chosen, for the tests
+file.c       settings and saved games are always kept beside the program
+game_menu.c  a help text was read one byte past its end
+lds_play.c   the drums are handed to the buzzer's mixer
+mainint.c    a new saved game gets a name to start with; how to write another
+menus.c      the arcade for two players is grey: it takes a mouse or a joystick
+opentyr.c    the menu Setup > Sound; options for the tests; no graphics settings
+tyrian2.c    says when a flight begins and ends: the buttons change with that
+varz.c       says when the ship is hit, for the motor
+
+These were left out, and are replaced by what is in pager: joystick.c,
+loudness.c, opl.c, opl.h, video.c, video_scale.c, video_scale_hqNx.c.
+
+To see every change:
+
+    git clone https://github.com/opentyrian/opentyrian
+    git -C opentyrian checkout 26e40a2012903812f16aae5dd6af2be50b96b5cb
+    diff -ru opentyrian/src engine/src

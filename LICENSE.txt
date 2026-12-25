@@ -1,0 +1,19 @@
+What is in this repository, and under which terms:
+
+  engine/COPYING                 The GNU General Public License, version 2. The
+                                 game (engine/src), the software OPL2 and all
+                                 that was written for the Pager, with the payload,
+                                 the tests and the tools, are under it: version 2,
+                                 or at your option any later version.
+
+  engine/pager/MUSL.TXT          The MIT licence of musl, the C library that is
+                                 in the built program.
+
+  img/                           The pictures of the game show Tyrian, (C) 1995
+                                 Eclipse Software and Epic MegaGames, and are not
+                                 under the GPL. What is drawn around them is.
+
+  NOTICE.txt                     Everybody whose work is in this, and the terms.
+
+The game's data is not here. It is freeware since 2004, in the words of
+engine/tyrian-freeware-license.txt; tools/get-data downloads it.

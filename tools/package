@@ -1,0 +1,53 @@
+#!/bin/bash
+# package - build the game for the Pager: build/package/tyrian, the folder to put
+# into /root/payloads/user/games there, and the same as a zip,
+# build/tyrian-pager.zip. The game's data is put into the folder, not the zip,
+# if tools/get-data has got it.
+#
+# The compiler is the OpenWrt SDK for the Pager's firmware: the one in
+# PAGER_SDK or build/openwrt-sdk, or else OpenWrt's own container of it, which
+# podman or docker downloads the first time (700 MB).
+#
+# Copyright (C) 2026 Luke Macken. GNU General Public License, version 2 or later.
+set -e
+R=$(cd "$(dirname "$0")/.." && pwd)
+SDK=${PAGER_SDK:-$R/build/openwrt-sdk}
+CROSS=$(echo "$SDK"/staging_dir/toolchain-mipsel_24kc_*/bin)/mipsel-openwrt-linux-musl-
+
+# which source this is built from
+if [ -z "$AT" ]; then
+    AT=$(git -C "$R" rev-parse HEAD 2>/dev/null) || AT="unknown"
+    [ -z "$(git -C "$R" status --porcelain 2>/dev/null)" ] || AT="$AT, and changes that are not in it"
+fi
+
+if [ ! -x "${CROSS}gcc" ]; then
+    [ -z "$PAGER_SDK" ] || { echo "package: no OpenWrt SDK in $PAGER_SDK" >&2; exit 1; }
+    # (what podman's root makes is yours; docker's would be root's)
+    if BOX=$(command -v podman); then AS=0; elif BOX=$(command -v docker); then AS=$(id -u):$(id -g)
+    else echo "package: it needs podman or docker, or an OpenWrt SDK (PAGER_SDK=)" >&2; exit 1; fi
+    exec "$BOX" run --rm --platform linux/amd64 --user "$AS" --security-opt label=disable \
+        -v "$R:$R" -e PAGER_SDK=/builder -e AT="$AT" \
+        docker.io/openwrt/sdk:ramips-mt76x8-24.10.0 "$R/tools/package"
+fi
+export STAGING_DIR="$SDK/staging_dir"
+
+make -s -j"$(nproc)" -C "$R/engine" -f Makefile.pager CROSS="$CROSS"
+TO=${PACKAGE_TO:-$R/build}      # (the tests have it made elsewhere)
+D=$TO/package/tyrian
+mkdir -p "$D"
+"${CROSS}strip" -o "$D/tyrian" "$R/engine/build/pager/tyrian"
+cp "$R/payloads/user/games/tyrian/payload.sh" "$R/engine/COPYING" "$R/engine/pager/MUSL.TXT" "$D/"
+{ cat "$R/NOTICE.txt"; echo; echo "Built from commit $AT"; } > "$D/NOTICE.txt"
+chmod +x "$D/tyrian" "$D/payload.sh"
+python3 - "$TO/package" "$TO/tyrian-pager.zip" <<'P'
+import sys, zipfile
+root, out = sys.argv[1:]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for n in ("payload.sh", "tyrian", "NOTICE.txt", "COPYING", "MUSL.TXT"):
+        z.write(f"{root}/tyrian/{n}", f"tyrian/{n}")
+P
+if [ -f "$R/data/tyrian21/tyrian1.lvl" ]; then
+    mkdir -p "$D/data"
+    (cd "$R/data/tyrian21" && cp -f *.dat *.shp *.lvl *.snd *.pic *.hdt *.cdt *.anm *.mus demo.[1-5] tshp2.pcx "$D/data/")
+fi
+echo "ready: build/package/tyrian (and build/tyrian-pager.zip, without the game's data)"
